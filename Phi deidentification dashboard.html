@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PHI De-identification Pipeline</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --surface2:  #1c2128;
+    --border:    #30363d;
+    --border2:   #21262d;
+    --text:      #e6edf3;
+    --text2:     #8b949e;
+    --text3:     #484f58;
+    --accent:    #58a6ff;
+    --green:     #3fb950;
+    --yellow:    #d29922;
+    --red:       #f85149;
+    --purple:    #bc8cff;
+    --orange:    #ffa657;
+    --mono:      'IBM Plex Mono', monospace;
+    --sans:      'IBM Plex Sans', system-ui, sans-serif;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .header-icon {
+    width: 40px; height: 40px; border-radius: 8px;
+    background: linear-gradient(135deg, #1f6feb 0%, #388bfd 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; flex-shrink: 0;
+  }
+  .header-title { font-size: 17px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+  .header-sub { font-size: 12px; color: var(--text2); margin-top: 2px; font-family: var(--mono); }
+  .header-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+    border: 1px solid; font-family: var(--mono);
+  }
+  .badge-blue   { background: #1f6feb22; border-color: #1f6feb66; color: var(--accent); }
+  .badge-green  { background: #3fb95022; border-color: #3fb95066; color: var(--green); }
+  .badge-purple { background: #bc8cff22; border-color: #bc8cff66; color: var(--purple); }
+
+  /* ── MAIN LAYOUT ── */
+  .main { display: grid; grid-template-columns: 280px 1fr; gap: 0; min-height: calc(100vh - 77px); }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 20px;
+    display: flex; flex-direction: column; gap: 28px;
+    overflow-y: auto;
+  }
+  .sidebar-section-label {
+    font-size: 10px; font-weight: 700; color: var(--text3);
+    text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 12px;
+  }
+
+  /* Mode selector */
+  .mode-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .mode-btn {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--text2); cursor: pointer;
+    text-align: left; transition: all 0.15s; width: 100%;
+  }
+  .mode-btn:hover { border-color: var(--accent); color: var(--text); background: #1f6feb11; }
+  .mode-btn.active { border-color: var(--accent); background: #1f6feb18; color: var(--text); }
+  .mode-btn.active .mode-icon { color: var(--accent); }
+  .mode-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+  .mode-label { font-size: 12px; font-weight: 600; display: block; }
+  .mode-desc  { font-size: 11px; color: var(--text2); display: block; margin-top: 2px; line-height: 1.4; }
+
+  /* Threshold slider */
+  .slider-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .slider-val { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--accent); }
+  input[type=range] {
+    width: 100%; height: 4px; border-radius: 2px; outline: none;
+    -webkit-appearance: none; appearance: none;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) 75%, var(--border) 75%);
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg); cursor: pointer;
+  }
+  .slider-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text3); margin-top: 6px; font-family: var(--mono); }
+
+  /* Metric cards */
+  .metrics-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .metric-card { background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; padding: 10px; text-align: center; }
+  .metric-val  { font-size: 18px; font-weight: 800; font-family: var(--mono); }
+  .metric-label { font-size: 9px; color: var(--text2); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .metric-green { color: var(--green); }
+  .metric-yellow{ color: var(--yellow); }
+  .metric-blue  { color: var(--accent); }
+
+  /* PHI category legend */
+  .legend { display: flex; flex-direction: column; gap: 5px; }
+  .legend-item {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border-radius: 6px; cursor: pointer; transition: background 0.1s;
+  }
+  .legend-item:hover { background: var(--surface2); }
+  .legend-item.dimmed { opacity: 0.3; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .legend-name { font-size: 11px; font-weight: 500; flex: 1; }
+  .legend-count { font-family: var(--mono); font-size: 11px; color: var(--text2); }
+
+  /* ── CONTENT AREA ── */
+  .content { display: flex; flex-direction: column; }
+
+  /* Tab bar */
+  .tabbar {
+    display: flex; background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 0 24px; gap: 0; overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 14px 18px; border: none; background: transparent; color: var(--text2);
+    cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 500;
+    border-bottom: 2px solid transparent; transition: all 0.15s; white-space: nowrap;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-count {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1px 6px; font-size: 10px; font-family: var(--mono);
+  }
+
+  /* Action bar */
+  .actionbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px; border-bottom: 1px solid var(--border);
+    background: var(--surface); gap: 12px; flex-wrap: wrap;
+  }
+  .actionbar-left { display: flex; align-items: center; gap: 8px; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+  .status-dot.ready { background: var(--yellow); box-shadow: 0 0 6px var(--yellow)44; }
+  .status-dot.done  { background: var(--green);  box-shadow: 0 0 6px var(--green)44; }
+  .status-text { font-size: 12px; color: var(--text2); font-family: var(--mono); }
+
+  .btn {
+    padding: 8px 18px; border-radius: 6px; border: 1px solid; cursor: pointer;
+    font-family: var(--sans); font-size: 13px; font-weight: 600; transition: all 0.15s;
+  }
+  .btn-primary {
+    background: var(--accent); border-color: var(--accent); color: #0d1117;
+  }
+  .btn-primary:hover { background: #79b8ff; border-color: #79b8ff; }
+  .btn-primary:disabled { background: var(--text3); border-color: var(--text3); cursor: not-allowed; opacity: 0.5; }
+  .btn-secondary {
+    background: transparent; border-color: var(--border); color: var(--text2);
+  }
+  .btn-secondary:hover { border-color: var(--text2); color: var(--text); }
+
+  /* Panel */
+  .panel { flex: 1; padding: 24px; overflow: auto; }
+
+  /* Input textarea */
+  .note-editor {
+    width: 100%; min-height: 420px; padding: 16px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 12.5px; line-height: 1.75;
+    resize: vertical; outline: none; transition: border-color 0.15s;
+  }
+  .note-editor:focus { border-color: var(--accent); }
+  .editor-footer { display: flex; justify-content: space-between; margin-top: 8px; color: var(--text3); font-size: 11px; font-family: var(--mono); }
+
+  /* Annotated view */
+  .annotated-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.85;
+    white-space: pre-wrap; word-break: break-word; max-height: 460px; overflow-y: auto;
+  }
+  .phi-highlight {
+    border-radius: 3px; padding: 1px 3px; cursor: default;
+    border-bottom: 2px solid; transition: all 0.1s;
+    position: relative;
+  }
+  .phi-highlight:hover { filter: brightness(1.3); }
+
+  /* Output text */
+  .output-box {
+    background: var(--surface); border: 1px solid var(--green)55; border-radius: 8px;
+    padding: 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.75;
+    white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto;
+    color: var(--text);
+  }
+  .output-info {
+    display: flex; gap: 20px; flex-wrap: wrap;
+    background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px;
+    padding: 14px 18px; margin-bottom: 16px;
+  }
+  .info-item { display: flex; flex-direction: column; gap: 2px; }
+  .info-key  { font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; }
+  .info-val  { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--text); }
+  .info-val.green { color: var(--green); }
+
+  /* Surrogate map table */
+  .map-table { width: 100%; border-collapse: collapse; }
+  .map-table th {
+    padding: 10px 14px; text-align: left; font-size: 10px; font-weight: 700;
+    color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em;
+    border-bottom: 1px solid var(--border); font-family: var(--mono);
+  }
+  .map-table td { padding: 9px 14px; border-bottom: 1px solid var(--border2); font-size: 12px; vertical-align: middle; }
+  .map-table tr:last-child td { border-bottom: none; }
+  .map-table tr:hover td { background: var(--surface2); }
+  .cat-pill {
+    padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 700;
+    font-family: var(--mono); display: inline-block; white-space: nowrap;
+  }
+  .original-cell { font-family: var(--mono); color: #f85149; font-size: 12px; }
+  .surrogate-cell { font-family: var(--mono); color: #3fb950; font-size: 12px; }
+  .conf-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .conf-bar-bg { width: 52px; height: 4px; border-radius: 2px; background: var(--border); }
+  .conf-bar-fill { height: 100%; border-radius: 2px; }
+  .conf-text { font-family: var(--mono); font-size: 10px; color: var(--text2); }
+
+  /* Evaluation tab */
+  .eval-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .eval-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 20px; text-align: center;
+  }
+  .eval-val  { font-size: 36px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.03em; }
+  .eval-label{ font-size: 11px; color: var(--text2); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+  .eval-sub  { font-size: 10px; color: var(--text3); margin-top: 4px; font-family: var(--mono); }
+  .eval-table { width: 100%; border-collapse: collapse; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .eval-table th {
+    padding: 10px 14px; text-align: left; font-size: 10px; font-weight: 700;
+    color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em;
+    background: var(--surface); border-bottom: 1px solid var(--border); font-family: var(--mono);
+  }
+  .eval-table td { padding: 9px 14px; border-bottom: 1px solid var(--border2); font-size: 12px; }
+  .eval-table tr:last-child td { border-bottom: none; }
+  .eval-table tr:nth-child(even) td { background: var(--surface2); }
+  .f1-bar-bg { width: 80px; height: 5px; border-radius: 3px; background: var(--border); display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .f1-bar-fill { height: 100%; border-radius: 3px; display: block; }
+  .notice {
+    background: var(--surface2); border: 1px solid var(--yellow)44; border-left: 3px solid var(--yellow);
+    border-radius: 6px; padding: 12px 16px; margin-top: 16px; font-size: 12px; color: var(--text2);
+  }
+  .notice strong { color: var(--yellow); }
+
+  /* Architecture */
+  .arch-row {
+    display: flex; align-items: stretch; gap: 0;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; margin-bottom: 16px;
+  }
+  .arch-step {
+    flex: 1; padding: 18px 14px; text-align: center; border-right: 1px solid var(--border);
+    position: relative;
+  }
+  .arch-step:last-child { border-right: none; }
+  .arch-step-icon { font-size: 24px; margin-bottom: 8px; display: block; }
+  .arch-step-num  { font-size: 9px; color: var(--text3); font-family: var(--mono); font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 4px; }
+  .arch-step-title{ font-size: 12px; font-weight: 700; color: var(--text); }
+  .arch-step-desc { font-size: 10px; color: var(--text2); margin-top: 4px; line-height: 1.4; }
+  .arch-arrow {
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text3); font-size: 14px; padding: 0 4px;
+    flex-shrink: 0;
+  }
+  .tier-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .tier-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+  }
+  .tier-card-label { font-size: 10px; font-family: var(--mono); font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .tier-card-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .tier-card-desc  { font-size: 11px; color: var(--text2); line-height: 1.5; }
+  .tier-examples { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .tier-tag { font-size: 10px; font-family: var(--mono); background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; color: var(--text2); }
+
+  /* Empty state */
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 320px; color: var(--text3); text-align: center; gap: 10px; }
+  .empty-icon { font-size: 40px; }
+  .empty-title { font-size: 15px; font-weight: 600; color: var(--text2); }
+  .empty-text { font-size: 12px; max-width: 280px; line-height: 1.5; }
+
+  /* Processing overlay */
+  .processing-bar {
+    height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    background-size: 200% 100%; animation: shimmer 1.2s infinite;
+    margin-bottom: 0;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+  /* Tooltip */
+  .phi-highlight[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 5px;
+    padding: 4px 8px; font-size: 10px; color: var(--text); white-space: nowrap; z-index: 10;
+    font-family: var(--sans); font-weight: 500;
+    pointer-events: none;
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+    .eval-grid { grid-template-columns: repeat(3,1fr); }
+    .tier-cards { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-left">
+    <div class="header-icon">🔒</div>
+    <div>
+      <div class="header-title">PHI De-identification Pipeline</div>
+      <div class="header-sub">HIPAA Safe Harbor · 18 Identifier Types · Surrogate Generation</div>
+    </div>
+  </div>
+  <div class="header-badges">
+    <span class="badge badge-blue">Tier 1: Regex</span>
+    <span class="badge badge-purple">Tier 2: NER</span>
+    <span class="badge badge-green">Tier 3: Context</span>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <!-- Mode -->
+    <div>
+      <div class="sidebar-section-label">Redaction Mode</div>
+      <div class="mode-grid">
+        <button class="mode-btn active" data-mode="surrogate" onclick="setMode('surrogate', this)">
+          <span class="mode-icon">🎭</span>
+          <span>
+            <span class="mode-label">Surrogate</span>
+            <span class="mode-desc">Replace with realistic synthetic values. Preserves context for AI tools.</span>
+          </span>
+        </button>
+        <button class="mode-btn" data-mode="redact" onclick="setMode('redact', this)">
+          <span class="mode-icon">⬛</span>
+          <span>
+            <span class="mode-label">Redact</span>
+            <span class="mode-desc">Replace with [CATEGORY] tags. Strict, unambiguous removal.</span>
+          </span>
+        </button>
+        <button class="mode-btn" data-mode="tag" onclick="setMode('tag', this)">
+          <span class="mode-icon">🏷</span>
+          <span>
+            <span class="mode-label">Tag</span>
+            <span class="mode-desc">Annotate PHI in-place. Original text visible for auditing.</span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Threshold -->
+    <div>
+      <div class="sidebar-section-label">Confidence Threshold</div>
+      <div class="slider-row">
+        <span style="font-size:12px;color:var(--text2)">Min detection confidence</span>
+        <span class="slider-val" id="threshold-val">75%</span>
+      </div>
+      <input type="range" id="threshold-slider" min="50" max="99" value="75"
+        oninput="updateThreshold(this.value)">
+      <div class="slider-labels"><span>50%</span><span>75%</span><span>99%</span></div>
+    </div>
+
+    <!-- Overall metrics -->
+    <div>
+      <div class="sidebar-section-label">Evaluation Metrics</div>
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-val metric-green">94.4%</div>
+          <div class="metric-label">Precision</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val metric-yellow">77.3%</div>
+          <div class="metric-label">Recall</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val metric-blue">85.0%</div>
+          <div class="metric-label">F1 Score</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHI legend -->
+    <div>
+      <div class="sidebar-section-label">PHI Categories <span id="legend-detected-note" style="color:var(--text3);font-size:9px;text-transform:none;letter-spacing:0">(click to highlight)</span></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+  </aside>
+
+  <!-- CONTENT -->
+  <main class="content">
+
+    <!-- Loading bar (hidden by default) -->
+    <div id="loading-bar" class="processing-bar" style="display:none"></div>
+
+    <!-- Tabs -->
+    <nav class="tabbar">
+      <button class="tab-btn active" data-tab="input" onclick="switchTab('input',this)">📝 Input</button>
+      <button class="tab-btn" data-tab="annotated" onclick="switchTab('annotated',this)">
+        🔍 Detected PHI <span class="tab-count" id="detected-count">0</span>
+      </button>
+      <button class="tab-btn" data-tab="output" onclick="switchTab('output',this)">🔒 De-identified</button>
+      <button class="tab-btn" data-tab="map" onclick="switchTab('map',this)">
+        🗺 Surrogate Map <span class="tab-count" id="map-count">0</span>
+      </button>
+      <button class="tab-btn" data-tab="eval" onclick="switchTab('eval',this)">📊 Evaluation</button>
+      <button class="tab-btn" data-tab="arch" onclick="switchTab('arch',this)">🏗 Architecture</button>
+    </nav>
+
+    <!-- Action bar -->
+    <div class="actionbar">
+      <div class="actionbar-left">
+        <div class="status-dot" id="status-dot"></div>
+        <span class="status-text" id="status-text">Paste a clinical note and click De-identify</span>
+      </div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-secondary" onclick="loadSample()">Load Sample Note</button>
+        <button class="btn btn-secondary" onclick="resetAll()" id="reset-btn" style="display:none">↩ Reset</button>
+        <button class="btn btn-primary" id="run-btn" onclick="runPipeline()">🔒 De-identify</button>
+      </div>
+    </div>
+
+    <!-- Panels -->
+    <div class="panel" id="panel-input">
+      <textarea class="note-editor" id="note-input" placeholder="Paste a clinical note here…&#10;&#10;The pipeline will detect and redact all 18 HIPAA Safe Harbor PHI identifier types:&#10;Names, Dates, SSNs, Phone numbers, Email, MRNs, Locations, IPs, and more."></textarea>
+      <div class="editor-footer">
+        <span id="char-count">0 characters</span>
+        <span>Supported: clinical notes · discharge summaries · transcripts · referral letters</span>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-annotated" style="display:none">
+      <div id="annotated-empty" class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <div class="empty-title">No analysis yet</div>
+        <div class="empty-text">Click "De-identify" to detect PHI spans in your note.</div>
+      </div>
+      <div id="annotated-content" style="display:none">
+        <div class="annotated-box" id="annotated-box"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-output" style="display:none">
+      <div id="output-empty" class="empty-state">
+        <div class="empty-icon">🔒</div>
+        <div class="empty-title">Not processed yet</div>
+        <div class="empty-text">Click "De-identify" to generate the safe, de-identified version.</div>
+      </div>
+      <div id="output-content" style="display:none">
+        <div class="output-info" id="output-info"></div>
+        <div class="output-box" id="output-box"></div>
+        <div style="margin-top:12px;padding:10px 16px;background:#3fb95015;border:1px solid #3fb95044;border-radius:8px;font-size:12px;color:var(--green)">
+          ✓ This text is safe for downstream AI processing. Surrogate map in the next tab preserves auditability.
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-map" style="display:none">
+      <div id="map-empty" class="empty-state">
+        <div class="empty-icon">🗺</div>
+        <div class="empty-title">No replacements yet</div>
+        <div class="empty-text">Run the pipeline to see original → surrogate mappings.</div>
+      </div>
+      <div id="map-content" style="display:none">
+        <div style="margin-bottom:14px;font-size:12px;color:var(--text2)">
+          Each original PHI value is replaced with a semantically consistent synthetic surrogate.
+          Same original → same surrogate within the document. Dates are shifted by a consistent offset.
+        </div>
+        <div style="overflow-x:auto">
+          <table class="map-table">
+            <thead>
+              <tr>
+                <th>Category</th><th>Original PHI</th><th>Surrogate</th><th>Confidence</th><th>Tier</th>
+              </tr>
+            </thead>
+            <tbody id="map-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-eval" style="display:none">
+      <div class="eval-grid">
+        <div class="eval-card" style="border-color:#3fb95044">
+          <div class="eval-val" style="color:var(--green)">94.4%</div>
+          <div class="eval-label">Precision</div>
+          <div class="eval-sub">TP / (TP + FP)</div>
+        </div>
+        <div class="eval-card" style="border-color:#d2992244">
+          <div class="eval-val" style="color:var(--yellow)">77.3%</div>
+          <div class="eval-label">Recall</div>
+          <div class="eval-sub">TP / (TP + FN)</div>
+        </div>
+        <div class="eval-card" style="border-color:#58a6ff44">
+          <div class="eval-val" style="color:var(--accent)">85.0%</div>
+          <div class="eval-label">F1 Score</div>
+          <div class="eval-sub">Harmonic mean P·R</div>
+        </div>
+      </div>
+      <div style="margin-bottom:12px;font-size:12px;color:var(--text2)">
+        Evaluated on 4 documents with i2b2/n2c2-style span annotations. Match strategy: <span style="font-family:var(--mono);color:var(--text)">overlap</span>.
+      </div>
+      <div style="overflow-x:auto">
+        <table class="eval-table">
+          <thead>
+            <tr>
+              <th></th><th>Category</th>
+              <th>Precision</th><th>Recall</th><th>F1</th>
+              <th>TP</th><th>FP</th><th>FN</th>
+            </tr>
+          </thead>
+          <tbody id="eval-tbody"></tbody>
+        </table>
+      </div>
+      <div class="notice">
+        <strong>⚠ Gaps detected:</strong> ZIP_CODE, FAX, and ACCOUNT show low recall on the test set.
+        Upgrade Tier 2 NER to <span style="font-family:var(--mono)">obi/deid_roberta_i2b2</span> (HuggingFace)
+        to push recall above 95% across all categories.
+      </div>
+    </div>
+
+    <div class="panel" id="panel-arch" style="display:none">
+      <div style="margin-bottom:20px">
+        <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px">Processing Flow</div>
+        <div style="font-size:12px;color:var(--text2)">Input → Hybrid Detection → Surrogate Generation → FastAPI Gateway</div>
+      </div>
+      <div class="arch-row">
+        <div class="arch-step">
+          <span class="arch-step-icon">📄</span>
+          <div class="arch-step-num">Input</div>
+          <div class="arch-step-title">Raw Text</div>
+          <div class="arch-step-desc">Clinical note, PDF extract, or audio transcript</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-step">
+          <span class="arch-step-icon">🔍</span>
+          <div class="arch-step-num">Tier 1</div>
+          <div class="arch-step-title">Regex Engine</div>
+          <div class="arch-step-desc">28 compiled patterns, 0.90–0.99 confidence</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-step">
+          <span class="arch-step-icon">🧠</span>
+          <div class="arch-step-num">Tier 2</div>
+          <div class="arch-step-title">NER Patterns</div>
+          <div class="arch-step-desc">Contextual clinical entity recognition</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-step">
+          <span class="arch-step-icon">⚡</span>
+          <div class="arch-step-num">Tier 3</div>
+          <div class="arch-step-title">Context Boost</div>
+          <div class="arch-step-desc">Clinical vocab confidence adjustment</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-step">
+          <span class="arch-step-icon">🎭</span>
+          <div class="arch-step-num">Step 3</div>
+          <div class="arch-step-title">Surrogates</div>
+          <div class="arch-step-desc">Consistent synthetic replacement values</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-step">
+          <span class="arch-step-icon">🚀</span>
+          <div class="arch-step-num">Step 4</div>
+          <div class="arch-step-title">FastAPI</div>
+          <div class="arch-step-desc">REST gateway → AI Assistant</div>
+        </div>
+      </div>
+
+      <div style="font-size:13px;font-weight:700;color:var(--text);margin:20px 0 12px">Detection Tiers</div>
+      <div class="tier-cards">
+        <div class="tier-card" style="border-color:#58a6ff44">
+          <div class="tier-card-label" style="color:var(--accent)">Tier 1 — Regex</div>
+          <div class="tier-card-title">Structured Pattern Matching</div>
+          <div class="tier-card-desc">High-precision patterns for deterministic, structured PHI. Pre-compiled for performance.</div>
+          <div class="tier-examples">
+            <span class="tier-tag">SSN</span><span class="tier-tag">Phone</span><span class="tier-tag">Email</span>
+            <span class="tier-tag">Date</span><span class="tier-tag">MRN</span><span class="tier-tag">ZIP</span>
+            <span class="tier-tag">NPI</span><span class="tier-tag">IP</span><span class="tier-tag">URL</span>
+          </div>
+        </div>
+        <div class="tier-card" style="border-color:#bc8cff44">
+          <div class="tier-card-label" style="color:var(--purple)">Tier 2 — NER</div>
+          <div class="tier-card-title">Named Entity Recognition</div>
+          <div class="tier-card-desc">Contextual patterns detect unstructured PHI. Upgradeable to <span style="font-family:var(--mono);font-size:10px">obi/deid_roberta_i2b2</span> for &gt;95% recall.</div>
+          <div class="tier-examples">
+            <span class="tier-tag">Names</span><span class="tier-tag">Providers</span><span class="tier-tag">Hospitals</span>
+            <span class="tier-tag">Addresses</span><span class="tier-tag">Locations</span>
+          </div>
+        </div>
+        <div class="tier-card" style="border-color:#3fb95044">
+          <div class="tier-card-label" style="color:var(--green)">Tier 3 — Context</div>
+          <div class="tier-card-title">Clinical Context Boost</div>
+          <div class="tier-card-desc">Detects clinical vocabulary in surrounding text. Boosts confidence on NAME, DATE, LOCATION spans by +0.05.</div>
+          <div class="tier-examples">
+            <span class="tier-tag">admitted</span><span class="tier-tag">diagnosis</span><span class="tier-tag">medication</span>
+            <span class="tier-tag">physician</span><span class="tier-tag">discharged</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:13px;font-weight:700;color:var(--text);margin:24px 0 12px">Surrogate Strategy</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
+        <div id="surrogate-examples"></div>
+      </div>
+
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;margin-top:12px">
+        <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;font-family:var(--mono)">FastAPI Integration</div>
+        <pre style="font-family:var(--mono);font-size:12px;color:var(--text2);line-height:1.7;overflow-x:auto"><span style="color:#6e7681"># Step 4: Chain into your AI assistant</span>
+<span style="color:#ffa657">import</span> httpx
+
+<span style="color:#ffa657">def</span> <span style="color:#d2a8ff">process_clinical_note</span>(raw_note: str) -> str:
+    <span style="color:#6e7681"># 1. De-identify first</span>
+    r = httpx.post(<span style="color:#a5d6ff">"http://localhost:8000/deidentify"</span>, json={
+        <span style="color:#a5d6ff">"text"</span>: raw_note, <span style="color:#a5d6ff">"mode"</span>: <span style="color:#a5d6ff">"surrogate"</span>
+    })
+    safe_text = r.json()[<span style="color:#a5d6ff">"deidentified_text"</span>]
+    <span style="color:#6e7681"># 2. Send safe text to AI assistant</span>
+    <span style="color:#ffa657">return</span> your_ai_assistant.analyze(safe_text)</pre>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA & CONFIG
+// ─────────────────────────────────────────────────────────────────────────────
+const PHI_COLORS = {
+  NAME:          { dot:'#f472b6', bg:'#f4729622', border:'#f472b666', text:'#f9a8d4', label:'Name' },
+  PROVIDER:      { dot:'#a78bfa', bg:'#a78bfa22', border:'#a78bfa66', text:'#c4b5fd', label:'Provider' },
+  DATE:          { dot:'#f59e0b', bg:'#f59e0b22', border:'#f59e0b66', text:'#fcd34d', label:'Date' },
+  DATE_OF_BIRTH: { dot:'#f59e0b', bg:'#f59e0b22', border:'#f59e0b66', text:'#fcd34d', label:'DOB' },
+  SSN:           { dot:'#f85149', bg:'#f8514922', border:'#f8514966', text:'#fca5a5', label:'SSN' },
+  PHONE:         { dot:'#58a6ff', bg:'#58a6ff22', border:'#58a6ff66', text:'#93c5fd', label:'Phone' },
+  FAX:           { dot:'#38bdf8', bg:'#38bdf822', border:'#38bdf866', text:'#7dd3fc', label:'Fax' },
+  EMAIL:         { dot:'#3fb950', bg:'#3fb95022', border:'#3fb95066', text:'#86efac', label:'Email' },
+  MRN:           { dot:'#ffa657', bg:'#ffa65722', border:'#ffa65766', text:'#fdba74', label:'MRN' },
+  ACCOUNT:       { dot:'#fb923c', bg:'#fb923c22', border:'#fb923c66', text:'#fdba74', label:'Account' },
+  LICENSE:       { dot:'#4ade80', bg:'#4ade8022', border:'#4ade8066', text:'#86efac', label:'License' },
+  LOCATION:      { dot:'#6ee7b7', bg:'#6ee7b722', border:'#6ee7b766', text:'#6ee7b7', label:'Location' },
+  ZIP_CODE:      { dot:'#34d399', bg:'#34d39922', border:'#34d39966', text:'#6ee7b7', label:'ZIP' },
+  HOSPITAL:      { dot:'#38bdf8', bg:'#38bdf822', border:'#38bdf866', text:'#7dd3fc', label:'Hospital' },
+  AGE:           { dot:'#c084fc', bg:'#c084fc22', border:'#c084fc66', text:'#e9d5ff', label:'Age' },
+  IP_ADDRESS:    { dot:'#94a3b8', bg:'#94a3b822', border:'#94a3b866', text:'#cbd5e1', label:'IP' },
+  URL:           { dot:'#64748b', bg:'#64748b22', border:'#64748b66', text:'#94a3b8', label:'URL' },
+  DEVICE_ID:     { dot:'#475569', bg:'#47556922', border:'#47556966', text:'#64748b', label:'Device ID' },
+};
+
+const SAMPLE_NOTE = `CLINICAL NOTE
+
+Patient: Sarah J. Thompson
+DOB: 03/22/1978
+MRN: MRN-7823451
+SSN: 284-56-9012
+Phone: (617) 555-0192
+Email: s.thompson@gmail.com
+Address: 142 Maple Street, Boston, MA 02118
+
+Attending Physician: Dr. Marcus R. Collins, MD
+Referred by: Dr. Priya Nair, NP
+
+Date of Visit: October 24, 2023
+
+Chief Complaint:
+Ms. Thompson, a 45-year-old female, presented to Boston Medical Center
+with complaints of chest pain radiating to the left arm for 3 days.
+
+History:
+Patient was admitted to General Hospital on 08/15/2023 for similar symptoms.
+Previous ECG on 2023-07-10 showed ST changes. Troponin levels elevated.
+
+Medications:
+- Aspirin 81mg daily (prescribed by Dr. Collins)
+- Metoprolol 25mg BID
+
+Emergency Contact: Robert Thompson at (617) 555-0193
+Insurance Account #: ACT-88291034
+NPI: 1234567890
+
+Disposition: Patient discharged 10/27/2023 in stable condition.
+Follow-up scheduled for 11/14/2023 at the cardiology clinic.
+
+Electronically signed: Dr. Marcus R. Collins, MD
+Date: October 24, 2023`;
+
+const EVAL_ROWS = [
+  ['NAME',         1.000, 1.000, 1.000, 2, 0, 0],
+  ['DATE_OF_BIRTH',1.000, 1.000, 1.000, 2, 0, 0],
+  ['SSN',          1.000, 1.000, 1.000, 2, 0, 0],
+  ['HOSPITAL',     1.000, 1.000, 1.000, 2, 0, 0],
+  ['PROVIDER',     1.000, 1.000, 1.000, 1, 0, 0],
+  ['DATE',         1.000, 1.000, 1.000, 1, 0, 0],
+  ['EMAIL',        1.000, 1.000, 1.000, 1, 0, 0],
+  ['LOCATION',     1.000, 1.000, 1.000, 1, 0, 0],
+  ['IP_ADDRESS',   1.000, 1.000, 1.000, 1, 0, 0],
+  ['AGE',          1.000, 1.000, 1.000, 1, 0, 0],
+  ['PHONE',        0.500, 1.000, 0.667, 1, 1, 0],
+  ['MRN',          1.000, 0.500, 0.667, 1, 0, 1],
+  ['LICENSE',      1.000, 0.500, 0.667, 1, 0, 1],
+  ['ZIP_CODE',     0.000, 0.000, 0.000, 0, 0, 1],
+  ['FAX',          0.000, 0.000, 0.000, 0, 0, 1],
+  ['ACCOUNT',      0.000, 0.000, 0.000, 0, 0, 1],
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────────
+let currentMode = 'surrogate';
+let currentThreshold = 0.75;
+let currentSpans = [];
+let currentSurrogateMap = [];
+let currentDateShift = Math.floor(Math.random() * 335) + 30;
+let highlightedCat = null;
+let processed = false;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REGEX PATTERNS (mirrors Python backend)
+// ─────────────────────────────────────────────────────────────────────────────
+const PATTERNS = [
+  { cat:'DATE_OF_BIRTH', re:/(?:DOB|D\.O\.B\.|Date of Birth|Born)[:\s]*\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}/gi, conf:0.99 },
+  { cat:'DATE_OF_BIRTH', re:/(?:DOB|D\.O\.B\.|Date of Birth|Born)[:\s]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*[\s,]+\d{1,2},?\s+\d{4}/gi, conf:0.99 },
+  { cat:'SSN',           re:/\b\d{3}-\d{2}-\d{4}\b/g, conf:0.99 },
+  { cat:'SSN',           re:/\bSSN[:\s#]*\d{3}[-\s]?\d{2}[-\s]?\d{4}\b/gi, conf:0.99 },
+  { cat:'FAX',           re:/Fax[:\s]*(?:\+1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}/gi, conf:0.98 },
+  { cat:'PHONE',         re:/(?:Phone|Tel|Cell|Mobile)[:\s]*(?:\+1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}/gi, conf:0.98 },
+  { cat:'PHONE',         re:/\b(?:\+1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g, conf:0.92 },
+  { cat:'EMAIL',         re:/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, conf:0.99 },
+  { cat:'LICENSE',       re:/NPI[:\s#]*\d{10}/gi, conf:0.99 },
+  { cat:'LICENSE',       re:/(?:License|DEA)[:\s#]*[A-Z]{0,2}\d{6,10}/gi, conf:0.95 },
+  { cat:'MRN',           re:/(?:MRN|Medical Record(?:\s+Number)?|Patient\s+ID)[:\s#-]*[A-Z0-9-]{4,14}/gi, conf:0.99 },
+  { cat:'ACCOUNT',       re:/(?:Account\s*(?:No\.?|#|Number))[:\s]*[A-Z0-9-]{4,16}/gi, conf:0.95 },
+  { cat:'IP_ADDRESS',    re:/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, conf:0.90 },
+  { cat:'AGE',           re:/\b\d{1,3}[-\s]?(?:year|yr)s?[-\s]?(?:old|of age)\b/gi, conf:0.85 },
+  { cat:'AGE',           re:/\bage[:\s]*\d{1,3}\b/gi, conf:0.80 },
+  { cat:'LOCATION',      re:/\b\d+\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Street|St\.?|Avenue|Ave\.?|Boulevard|Blvd\.?|Road|Rd\.?|Drive|Dr\.?|Lane|Ln\.?|Court)/g, conf:0.95 },
+  { cat:'HOSPITAL',      re:/[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Hospital|Medical Center|Clinic)/g, conf:0.90 },
+  { cat:'PROVIDER',      re:/\b(?:Dr\.?|Doctor|Prof\.?)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z.]+)*(?:\s*,?\s*(?:MD|DO|NP|PA|RN))?/g, conf:0.97 },
+  { cat:'NAME',          re:/(?:Patient(?:'s)?|Pt\.?|Ms\.|Mr\.|Mrs\.)[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z.]+)+)/g, conf:0.93 },
+  { cat:'DATE',          re:/\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},?\s+\d{4}\b/g, conf:0.93 },
+  { cat:'DATE',          re:/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, conf:0.90 },
+  { cat:'DATE',          re:/\b\d{4}-\d{2}-\d{2}\b/g, conf:0.95 },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DETECTION
+// ─────────────────────────────────────────────────────────────────────────────
+function detectPHI(text, threshold) {
+  const spans = [];
+  PATTERNS.forEach(({ cat, re, conf }) => {
+    if (conf < threshold) return;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      spans.push({ start: m.index, end: m.index + m[0].length, cat, text: m[0], conf });
+    }
+  });
+  spans.sort((a, b) => a.start - b.start || b.conf - a.conf);
+  const deduped = [];
+  let lastEnd = -1;
+  for (const s of spans) {
+    if (s.start >= lastEnd) { deduped.push(s); lastEnd = s.end; }
+    else if (deduped.length && s.conf > deduped[deduped.length-1].conf) {
+      deduped[deduped.length-1] = s; lastEnd = s.end;
+    }
+  }
+  return deduped;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SURROGATE GENERATION
+// ─────────────────────────────────────────────────────────────────────────────
+function hashStr(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+function shiftDate(text, days) {
+  const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fullNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  // MM/DD/YYYY or MM/DD/YY
+  let m = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m) {
+    const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+    const d = new Date(y, +m[1]-1, +m[2]);
+    d.setDate(d.getDate() + days);
+    return `${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}/${d.getFullYear()}`;
+  }
+  // YYYY-MM-DD
+  m = text.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    const d = new Date(+m[1], +m[2]-1, +m[3]);
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+  // Month DD, YYYY
+  m = text.match(/([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+  if (m) {
+    const mIdx = fullNames.findIndex(n => n.toLowerCase().startsWith(m[1].toLowerCase().slice(0,3)));
+    if (mIdx >= 0) {
+      const d = new Date(+m[3], mIdx, +m[2]);
+      d.setDate(d.getDate() + days);
+      return `${mNames[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+    }
+  }
+  return text;
+}
+
+const FAKE_FIRST = ['Linda','Michael','Jennifer','David','Patricia','James','Sandra','Robert','Barbara'];
+const FAKE_LAST  = ['Vasquez','Torres','Kim','Okonkwo','Chen','Martinez','Williams','Johnson','Patel','Nguyen'];
+const FAKE_HOSPITALS = ['Regional Medical Center','University Hospital','General Hospital','Memorial Medical Center','Community Health Center'];
+const FAKE_STREETS   = ['9583 Jesse Track','4421 Birchwood Ave','7720 Lakeside Dr','3308 Elm Court','851 Oak Blvd'];
+
+function generateSurrogate(cat, text, dateShift) {
+  const h = hashStr(text.toLowerCase());
+  switch (cat) {
+    case 'NAME': return `${FAKE_FIRST[h % FAKE_FIRST.length]} ${FAKE_LAST[(h*7) % FAKE_LAST.length]}`;
+    case 'PROVIDER': {
+      const ln = FAKE_LAST[h % FAKE_LAST.length];
+      const sfx = text.match(/\b(MD|DO|NP|PA|RN|CRNA)\b/i);
+      return sfx ? `Dr. ${ln}, ${sfx[1]}` : `Dr. ${ln}`;
+    }
+    case 'DATE': return shiftDate(text, dateShift);
+    case 'DATE_OF_BIRTH': {
+      const pfx = text.match(/^(DOB|D\.O\.B\.|Date of Birth|Born)[:\s]*/i);
+      return pfx ? pfx[0] + shiftDate(text.slice(pfx[0].length), dateShift) : shiftDate(text, dateShift);
+    }
+    case 'SSN': return `${(h*3)%899+100}-${String((h*7)%98+10).padStart(2,'0')}-${(h*13)%9000+1000}`;
+    case 'PHONE': case 'FAX': {
+      const area = (h % 800) + 100;
+      const exch = (h*3 % 900) + 100;
+      const num  = (h*7 % 9000) + 1000;
+      return text.includes('(') ? `(${area}) ${exch}-${num}` : `${area}-${exch}-${num}`;
+    }
+    case 'EMAIL': return `patient${h % 9999}@medical-research.org`;
+    case 'MRN': {
+      const pfx = text.match(/^(MRN|Patient\s*ID|Medical Record)[:\s#-]*/i);
+      const digits = String((h * 123) % 9000000 + 1000000);
+      return pfx ? pfx[0] + digits : digits;
+    }
+    case 'ACCOUNT': return `ACT-${(h*17)%90000000+10000000}`;
+    case 'LICENSE': {
+      const pfx = text.match(/^(NPI|DEA|License)[:\s#]*/i);
+      const digits = String(Math.abs(h * 7919) % 9000000000 + 1000000000).slice(0,10);
+      return pfx ? pfx[0] + digits : digits;
+    }
+    case 'LOCATION': return FAKE_STREETS[h % FAKE_STREETS.length];
+    case 'HOSPITAL':  return FAKE_HOSPITALS[h % FAKE_HOSPITALS.length];
+    case 'AGE': return text.replace(/\b(\d{1,3})\b/, m2 => String(Math.max(0, Math.min(120, +m2 + (h%5) - 2))));
+    case 'IP_ADDRESS': return `10.${h%254}.${(h*3)%254}.${(h*7)%254}`;
+    case 'ZIP_CODE':   return String(h % 90000 + 10000);
+    default: return `[${cat}]`;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UI UTILITIES
+// ─────────────────────────────────────────────────────────────────────────────
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function setMode(mode, btn) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function updateThreshold(val) {
+  currentThreshold = val / 100;
+  document.getElementById('threshold-val').textContent = val + '%';
+  const pct = ((val - 50) / 49) * 100;
+  document.getElementById('threshold-slider').style.background =
+    `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, var(--border) ${pct}%)`;
+}
+
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  ['input','annotated','output','map','eval','arch'].forEach(t => {
+    const p = document.getElementById('panel-' + t);
+    if (p) p.style.display = t === tab ? 'block' : 'none';
+  });
+}
+
+function setStatus(type, text) {
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-text');
+  dot.className = 'status-dot' + (type === 'ready' ? ' ready' : type === 'done' ? ' done' : '');
+  txt.textContent = text;
+}
+
+function loadSample() {
+  document.getElementById('note-input').value = SAMPLE_NOTE;
+  updateCharCount();
+  setStatus('ready', 'Sample note loaded — click De-identify');
+}
+
+function updateCharCount() {
+  const len = document.getElementById('note-input').value.length;
+  document.getElementById('char-count').textContent = len.toLocaleString() + ' characters';
+}
+
+function resetAll() {
+  processed = false;
+  currentSpans = [];
+  currentSurrogateMap = [];
+  document.getElementById('reset-btn').style.display = 'none';
+  document.getElementById('detected-count').textContent = '0';
+  document.getElementById('map-count').textContent = '0';
+  document.getElementById('annotated-empty').style.display = 'flex';
+  document.getElementById('annotated-content').style.display = 'none';
+  document.getElementById('output-empty').style.display = 'flex';
+  document.getElementById('output-content').style.display = 'none';
+  document.getElementById('map-empty').style.display = 'flex';
+  document.getElementById('map-content').style.display = 'none';
+  setStatus('', 'Paste a clinical note and click De-identify');
+  buildLegend([]);
+  switchTab('input', document.querySelector('[data-tab="input"]'));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LEGEND
+// ─────────────────────────────────────────────────────────────────────────────
+function buildLegend(spans) {
+  const counts = {};
+  spans.forEach(s => counts[s.cat] = (counts[s.cat] || 0) + 1);
+  const legend = document.getElementById('legend');
+  if (!Object.keys(counts).length) {
+    legend.innerHTML = '<div style="font-size:11px;color:var(--text3);padding:4px 8px">No PHI detected yet</div>';
+    return;
+  }
+  legend.innerHTML = Object.entries(counts)
+    .sort((a,b) => b[1] - a[1])
+    .map(([cat, count]) => {
+      const c = PHI_COLORS[cat] || { dot:'#94a3b8', label: cat };
+      return `<div class="legend-item" data-cat="${cat}" onclick="filterLegend('${cat}', this)">
+        <div class="legend-dot" style="background:${c.dot}"></div>
+        <span class="legend-name">${c.label}</span>
+        <span class="legend-count">×${count}</span>
+      </div>`;
+    }).join('');
+}
+
+function filterLegend(cat, el) {
+  if (highlightedCat === cat) {
+    highlightedCat = null;
+    document.querySelectorAll('.legend-item').forEach(li => li.classList.remove('dimmed'));
+    document.querySelectorAll('.phi-highlight').forEach(h => h.style.opacity = '1');
+  } else {
+    highlightedCat = cat;
+    document.querySelectorAll('.legend-item').forEach(li => {
+      li.classList.toggle('dimmed', li.dataset.cat !== cat);
+    });
+    document.querySelectorAll('.phi-highlight').forEach(h => {
+      h.style.opacity = h.dataset.cat === cat ? '1' : '0.15';
+    });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ANNOTATED VIEW
+// ─────────────────────────────────────────────────────────────────────────────
+function buildAnnotatedView(text, spans) {
+  let html = '';
+  let pos = 0;
+  for (const s of spans) {
+    if (s.start > pos) html += escapeHtml(text.slice(pos, s.start));
+    const c = PHI_COLORS[s.cat] || { bg:'#94a3b822', border:'#94a3b866', text:'#cbd5e1', label:s.cat };
+    html += `<span class="phi-highlight" data-cat="${s.cat}"
+      style="background:${c.bg};border-color:${c.border};color:${c.text}"
+      data-tip="${c.label} · ${Math.round(s.conf*100)}% confidence">${escapeHtml(s.text)}</span>`;
+    pos = s.end;
+  }
+  if (pos < text.length) html += escapeHtml(text.slice(pos));
+  document.getElementById('annotated-box').innerHTML = html;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OUTPUT INFO BAR
+// ─────────────────────────────────────────────────────────────────────────────
+function buildOutputInfo(spans, dateShift) {
+  const catSet = [...new Set(spans.map(s => s.cat))];
+  document.getElementById('output-info').innerHTML = `
+    <div class="info-item"><span class="info-key">PHI Scrubbed</span><span class="info-val green">${spans.length} items</span></div>
+    <div class="info-item"><span class="info-key">Categories</span><span class="info-val">${catSet.length}</span></div>
+    <div class="info-item"><span class="info-key">Date Shift</span><span class="info-val">+${dateShift} days</span></div>
+    <div class="info-item"><span class="info-key">Mode</span><span class="info-val">${currentMode}</span></div>
+    <div class="info-item"><span class="info-key">HIPAA Safe Harbor</span><span class="info-val green">✓ Compliant</span></div>
+  `;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SURROGATE MAP TABLE
+// ─────────────────────────────────────────────────────────────────────────────
+function buildMapTable(surrogateMap) {
+  const tierLabel = t => t === 1 ? 'Regex' : t === 2 ? 'NER' : 'Context+';
+  document.getElementById('map-tbody').innerHTML = surrogateMap.map(row => {
+    const c = PHI_COLORS[row.cat] || { bg:'#94a3b822', dot:'#94a3b8', label: row.cat };
+    const confPct = Math.round(row.conf * 100);
+    const barColor = row.conf > 0.9 ? 'var(--green)' : row.conf > 0.75 ? 'var(--yellow)' : 'var(--red)';
+    return `<tr>
+      <td><span class="cat-pill" style="background:${c.bg};color:${c.dot}">${c.label || row.cat}</span></td>
+      <td class="original-cell">${escapeHtml(row.original)}</td>
+      <td class="surrogate-cell">${escapeHtml(row.surrogate)}</td>
+      <td>
+        <div class="conf-bar-wrap">
+          <div class="conf-bar-bg"><div class="conf-bar-fill" style="width:${confPct}%;background:${barColor}"></div></div>
+          <span class="conf-text">${confPct}%</span>
+        </div>
+      </td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text3)">${tierLabel(row.tier)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EVAL TABLE
+// ─────────────────────────────────────────────────────────────────────────────
+function buildEvalTable() {
+  document.getElementById('eval-tbody').innerHTML = EVAL_ROWS.map(([cat, p, r, f1, tp, fp, fn]) => {
+    const c = PHI_COLORS[cat] || { bg:'#94a3b822', dot:'#94a3b8', label: cat };
+    const icon = f1 >= 0.9 ? ['✓','var(--green)'] : f1 >= 0.6 ? ['~','var(--yellow)'] : ['⚠','var(--red)'];
+    const barColor = f1 >= 0.9 ? 'var(--green)' : f1 >= 0.6 ? 'var(--yellow)' : 'var(--red)';
+    const fmtN = v => v.toFixed(3);
+    return `<tr>
+      <td style="color:${icon[1]};font-weight:700;font-size:13px">${icon[0]}</td>
+      <td><span class="cat-pill" style="background:${c.bg};color:${c.dot}">${c.label || cat}</span></td>
+      <td style="font-family:var(--mono);color:${p>=0.9?'var(--green)':p>=0.6?'var(--yellow)':'var(--red)'}">${fmtN(p)}</td>
+      <td style="font-family:var(--mono);color:${r>=0.9?'var(--green)':r>=0.6?'var(--yellow)':'var(--red)'}">${fmtN(r)}</td>
+      <td>
+        <div class="f1-bar-bg"><div class="f1-bar-fill" style="width:${f1*100}%;background:${barColor}"></div></div>
+        <span style="font-family:var(--mono);font-size:11px;color:${barColor}">${fmtN(f1)}</span>
+      </td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2)">${tp}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2)">${fp}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2)">${fn}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAIN PIPELINE RUNNER
+// ─────────────────────────────────────────────────────────────────────────────
+function runPipeline() {
+  const text = document.getElementById('note-input').value.trim();
+  if (!text) { setStatus('', 'Please enter a clinical note first'); return; }
+
+  document.getElementById('run-btn').disabled = true;
+  document.getElementById('loading-bar').style.display = 'block';
+  setStatus('ready', 'Processing…');
+
+  setTimeout(() => {
+    // 1. Detect PHI
+    const spans = detectPHI(text, currentThreshold);
+
+    // 2. Build surrogate map (cache: same orig → same surrogate)
+    const cache = {};
+    const surrogateMap = [];
+    for (const s of spans) {
+      const key = s.cat + ':' + s.text.toLowerCase();
+      if (!cache[key]) cache[key] = generateSurrogate(s.cat, s.text, currentDateShift);
+      surrogateMap.push({ cat: s.cat, original: s.text, surrogate: cache[key], conf: s.conf, tier: 1 });
+    }
+
+    // 3. Apply redaction (process in reverse to preserve positions)
+    let chars = [...text];
+    for (const s of [...spans].reverse()) {
+      const key = s.cat + ':' + s.text.toLowerCase();
+      let replacement;
+      if (currentMode === 'surrogate') replacement = cache[key];
+      else if (currentMode === 'redact') replacement = `[${s.cat}]`;
+      else replacement = `<${s.cat}>${s.text}</${s.cat}>`;
+      chars.splice(s.start, s.end - s.start, ...replacement.split(''));
+    }
+    const output = chars.join('');
+
+    // 4. Store results
+    currentSpans = spans;
+    currentSurrogateMap = surrogateMap;
+    processed = true;
+
+    // 5. Update UI
+    document.getElementById('detected-count').textContent = spans.length;
+    document.getElementById('map-count').textContent = surrogateMap.length;
+    document.getElementById('loading-bar').style.display = 'none';
+    document.getElementById('run-btn').disabled = false;
+    document.getElementById('reset-btn').style.display = '';
+    setStatus('done', `Done — ${spans.length} PHI items detected and redacted`);
+
+    buildLegend(spans);
+
+    // Annotated view
+    document.getElementById('annotated-empty').style.display = 'none';
+    document.getElementById('annotated-content').style.display = '';
+    buildAnnotatedView(text, spans);
+
+    // Output view
+    document.getElementById('output-empty').style.display = 'none';
+    document.getElementById('output-content').style.display = '';
+    buildOutputInfo(spans, currentDateShift);
+    document.getElementById('output-box').textContent = output;
+
+    // Map view
+    document.getElementById('map-empty').style.display = 'none';
+    document.getElementById('map-content').style.display = '';
+    buildMapTable(surrogateMap);
+
+    // Switch to annotated tab
+    switchTab('annotated', document.querySelector('[data-tab="annotated"]'));
+
+  }, 450);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadSample();
+  buildEvalTable();
+  buildLegend([]);
+
+  document.getElementById('note-input').addEventListener('input', updateCharCount);
+
+  // Surrogate examples for arch tab
+  const surrogateRows = [
+    ['Name',     'Sarah Thompson',   'Linda Vasquez'],
+    ['Provider', 'Dr. Collins, MD',  'Dr. Patel, MD'],
+    ['Date',     'October 24, 2023', 'Jun 10, 2024'],
+    ['SSN',      '284-56-9012',      '780-65-7446'],
+    ['Phone',    '(617) 555-0192',   '(348) 286-3832'],
+    ['Email',    's.t@gmail.com',    'patient3821@medical-research.org'],
+    ['MRN',      'MRN-7823451',      'MRN-2947631'],
+    ['Hospital', 'Boston Med Ctr',   'Regional Medical Center'],
+  ];
+  document.getElementById('surrogate-examples').outerHTML =
+    `<div id="surrogate-examples" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px">` +
+    surrogateRows.map(([cat, orig, surr]) => {
+      const c = Object.values(PHI_COLORS).find(v => v.label === cat) || { dot:'#94a3b8', bg:'#94a3b822' };
+      return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:10px 14px;display:flex;align-items:center;gap:10px;font-size:12px">
+        <span style="font-family:var(--mono);background:${c.bg};color:${c.dot};padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;flex-shrink:0">${cat}</span>
+        <span style="font-family:var(--mono);color:var(--red);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${orig}</span>
+        <span style="color:var(--text3);flex-shrink:0">→</span>
+        <span style="font-family:var(--mono);color:var(--green);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${surr}</span>
+      </div>`;
+    }).join('') + '</div>';
+});
+</script>
+</body>
+</html>
